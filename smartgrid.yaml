@@ -1,0 +1,106 @@
+esphome:
+  name: altherma_smart_grid
+  friendly_name: Altherma Smart Grid
+  
+  on_loop:
+    then:
+      - lambda: |-
+          static uint32_t last_time = 0;
+          static uint32_t start_pulse = 0;
+          // 1000 imp/kWh =
+          uint32_t pulse_width_ms = 1000*(3600*1000/1000)/(id(simu_power).state);
+          uint32_t now = millis();
+
+          if ((pulse_width_ms) > 0) {  
+            if (now - last_time > (pulse_width_ms)) {
+                last_time = now;
+                start_pulse = now;
+                id(out_power_pulse).turn_on();
+                ESP_LOGD("loop", "pulse_width_ms: %d", (pulse_width_ms));
+            }
+          }
+
+          if (now - start_pulse > id(pulse_duration).state) {
+                id(out_power_pulse).turn_off();
+          }
+  
+esp32:
+  board: nodemcu-32s
+  framework:
+    type: arduino
+
+wifi:
+  networks:
+  - ssid: !secret ssid1
+    password: !secret password1
+
+# Enable logging
+logger:
+
+api:
+
+ota:
+    platform: esphome
+number:
+  - platform: template
+    id: simu_power
+    name: "S0 Pulse Simulated Power"
+    optimistic: true
+    min_value: 0
+    max_value: 4000
+    step: 1
+    initial_value: 0
+  - platform: template
+    id: pulse_duration
+    name: "So Pulse Duration"
+    optimistic: true
+    min_value: 0
+    max_value: 800
+    step: 1
+    initial_value: 200
+
+output:
+  - platform: gpio
+    id: out_power_pulse
+    pin: GPIO13
+  - platform: gpio
+    id: relay_1
+    pin: GPIO25
+  - platform: gpio
+    id: relay_2
+    pin: GPIO26
+
+select:
+  - platform: template
+    name: Smart Grid
+    id: smart_grid
+    options:
+     - "Normal"
+     - "Recommended On"
+     - "Forced Off"
+     - "Forced On"
+    initial_option: "Normal"
+    optimistic: true
+    set_action:
+      - logger.log:
+          format: "Chosen option: %s"
+          args: ["x.c_str()"]
+    on_value:
+      then:
+      - lambda: |-
+          if ( x == "Normal") {
+            id(relay_1).turn_off();
+            id(relay_2).turn_off();
+          }
+          else if ( x == "Recommended On") {
+            id(relay_1).turn_on();
+            id(relay_2).turn_off();
+          }
+          else if ( x == "Forced Off") {
+            id(relay_1).turn_off();
+            id(relay_2).turn_on();
+          }
+          else if ( x == "Forced On") {
+            id(relay_1).turn_on();
+            id(relay_2).turn_on();
+          }
